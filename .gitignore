@@ -1,0 +1,8 @@
+# Compiled binaries (distributed via GitHub Releases)
+*.exe
+*.o
+*.obj
+*.pdb
+
+# Local user runtime config (auto-generated with clean defaults on first launch)
+config.ini
