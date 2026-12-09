@@ -1,5 +1,6 @@
-# Compiled binaries (distributed via GitHub Releases)
+# Compiled binaries & release archives (distributed via GitHub Releases)
 *.exe
+*.zip
 *.o
 *.obj
 *.pdb

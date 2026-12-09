@@ -1,0 +1,277 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <title>BrowserSpatialAudio</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      width: 320px;
+      background: #0d1117;
+      color: #e6edf3;
+      font-family: "Microsoft YaHei UI", "Segoe UI", system-ui, sans-serif;
+      font-size: 13px;
+      padding: 14px;
+    }
+    .header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 12px;
+      padding-bottom: 10px;
+      border-bottom: 1px solid #21262d;
+    }
+    .title-wrap h1 {
+      font-size: 14px;
+      font-weight: 700;
+      color: #f0f6fc;
+    }
+    .title-wrap p {
+      font-size: 11px;
+      color: #8b949e;
+      margin-top: 2px;
+    }
+    .switch {
+      position: relative;
+      display: inline-block;
+      width: 38px;
+      height: 20px;
+      flex-shrink: 0;
+    }
+    .switch input { opacity: 0; width: 0; height: 0; }
+    .slider {
+      position: absolute;
+      cursor: pointer;
+      inset: 0;
+      background: #30363d;
+      border-radius: 20px;
+      transition: .18s;
+    }
+    .slider:before {
+      position: absolute;
+      content: "";
+      height: 14px;
+      width: 14px;
+      left: 3px;
+      bottom: 3px;
+      background: #f0f6fc;
+      border-radius: 50%;
+      transition: .18s;
+    }
+    input:checked + .slider { background: #1f8ad8; }
+    input:checked + .slider:before { transform: translateX(18px); }
+
+    .section {
+      background: #161b22;
+      border: 1px solid #21262d;
+      border-radius: 10px;
+      padding: 10px 12px;
+      margin-bottom: 10px;
+    }
+    .section-title {
+      font-size: 11px;
+      color: #8b949e;
+      margin-bottom: 8px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .tab-item {
+      padding: 7px 8px;
+      background: #0d1117;
+      border: 1px solid #21262d;
+      border-radius: 8px;
+      margin-bottom: 6px;
+    }
+    .tab-item:last-child { margin-bottom: 0; }
+    .tab-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 6px;
+      margin-bottom: 4px;
+    }
+    .tab-title {
+      font-size: 12px;
+      color: #e6edf3;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      flex: 1;
+    }
+    .zone-pill {
+      font-size: 11px;
+      font-weight: 600;
+      padding: 1px 7px;
+      border-radius: 10px;
+      flex-shrink: 0;
+      background: #1c2d42;
+      color: #58d5ff;
+    }
+    .zone-pill.center {
+      background: #1f2937;
+      color: #93c5fd;
+    }
+    .tab-bar {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 11px;
+      color: #8b949e;
+    }
+    .bar-track {
+      flex: 1;
+      height: 5px;
+      background: #21262d;
+      border-radius: 4px;
+      overflow: hidden;
+      display: flex;
+    }
+    .bar-l {
+      background: #48e0ff;
+      height: 100%;
+    }
+    .bar-r {
+      background: #48e0ff;
+      height: 100%;
+      margin-left: auto;
+    }
+    .empty-tip {
+      font-size: 12px;
+      color: #6e7681;
+      text-align: center;
+      padding: 8px 0;
+    }
+
+    .btn-grid {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 5px;
+    }
+    .preset-btn, .mode-btn {
+      background: #0d1117;
+      color: #c9d1d9;
+      border: 1px solid #30363d;
+      border-radius: 7px;
+      padding: 6px 2px;
+      font-size: 11px;
+      cursor: pointer;
+      transition: .14s;
+      text-align: center;
+    }
+    .preset-btn:hover, .mode-btn:hover { border-color: #58a6ff; }
+    .preset-btn.active, .mode-btn.active {
+      background: #17344f;
+      border-color: #48e0ff;
+      color: #79e1ff;
+      font-weight: 600;
+    }
+
+    .mode-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+    }
+
+    .row-toggle {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 5px 0;
+    }
+    .row-toggle:first-child { padding-top: 0; }
+    .row-toggle:last-child { padding-bottom: 0; }
+    .row-label {
+      font-size: 12px;
+      color: #e6edf3;
+    }
+    .row-sub {
+      font-size: 11px;
+      color: #8b949e;
+      margin-top: 1px;
+    }
+
+    .footer-note {
+      font-size: 11px;
+      color: #6e7681;
+      line-height: 1.45;
+      text-align: center;
+      margin-top: 2px;
+    }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <div class="title-wrap">
+      <h1>浏览器分屏空间声道</h1>
+      <p id="monitorInfo">单标签页独立声道 · 检测屏幕中…</p>
+    </div>
+    <label class="switch" title="启用/暂停">
+      <input type="checkbox" id="toggleEnabled" />
+      <span class="slider"></span>
+    </label>
+  </div>
+
+  <div class="section">
+    <div class="section-title">
+      <span>正在发声的标签页（各自独立定位）</span>
+      <span id="tabCount">0 个</span>
+    </div>
+    <div id="tabList">
+      <div class="empty-tip">暂无正在播放声音的标签页</div>
+    </div>
+  </div>
+
+  <div class="section">
+    <div class="section-title">
+      <span>对侧声道保留比例（偏移强度）</span>
+      <span id="gainLabel">30%</span>
+    </div>
+    <div class="btn-grid" id="gainPresets">
+      <button class="preset-btn" data-gain="0.55">55%<br>轻微</button>
+      <button class="preset-btn" data-gain="0.30">30%<br>推荐</button>
+      <button class="preset-btn" data-gain="0.15">15%<br>明显</button>
+      <button class="preset-btn" data-gain="0.05">5%<br>极强</button>
+      <button class="preset-btn" data-gain="0.00">0%<br>单边</button>
+    </div>
+  </div>
+
+  <div class="section">
+    <div class="section-title"><span>跟踪模式</span></div>
+    <div class="mode-grid">
+      <button class="mode-btn" id="modeMonitor">按屏幕分档（左/中/右）</button>
+      <button class="mode-btn" id="modeContinuous">随窗口位置平滑渐变</button>
+    </div>
+  </div>
+
+  <div class="section">
+    <div class="row-toggle">
+      <div>
+        <div class="row-label">恒定响度补偿</div>
+        <div class="row-sub">切回主屏时不突增音量（等响度）</div>
+      </div>
+      <label class="switch">
+        <input type="checkbox" id="toggleEqualPower" />
+        <span class="slider"></span>
+      </label>
+    </div>
+    <div class="row-toggle">
+      <div>
+        <div class="row-label">左右声道反转</div>
+        <div class="row-sub">桌面音箱/耳机左右反接时开启</div>
+      </div>
+      <label class="switch">
+        <input type="checkbox" id="toggleSwapLR" />
+        <span class="slider"></span>
+      </label>
+    </div>
+  </div>
+
+  <div class="footer-note">
+    提示：使用本扩展时建议暂停原生版 exe（避免对 Chrome 双重偏音）。新安装后刷新已打开的视频页即可生效。
+  </div>
+
+  <script src="popup.js"></script>
+</body>
+</html>

@@ -1,0 +1,45 @@
+{
+  "manifest_version": 3,
+  "name": "BrowserSpatialAudio（浏览器分屏空间声道）",
+  "short_name": "SpatialAudio",
+  "version": "1.1.0",
+  "description": "按每个浏览器窗口所在屏幕（左屏/主屏/右屏）独立调节声道位置，支持同一个 Chrome 同时左屏播 BGM、主屏看视频、右屏听播客。",
+  "permissions": [
+    "storage",
+    "system.display",
+    "tabs"
+  ],
+  "icons": {
+    "16": "icons/icon16.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
+  "action": {
+    "default_title": "BrowserSpatialAudio（浏览器分屏空间声道）",
+    "default_popup": "popup.html",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "48": "icons/icon48.png",
+      "128": "icons/icon128.png"
+    }
+  },
+  "background": {
+    "service_worker": "background.js"
+  },
+  "content_scripts": [
+    {
+      "matches": ["http://*/*", "https://*/*"],
+      "js": ["audio_hook.js"],
+      "world": "MAIN",
+      "run_at": "document_start",
+      "all_frames": true
+    },
+    {
+      "matches": ["http://*/*", "https://*/*"],
+      "js": ["bridge.js"],
+      "world": "ISOLATED",
+      "run_at": "document_start",
+      "all_frames": true
+    }
+  ]
+}
