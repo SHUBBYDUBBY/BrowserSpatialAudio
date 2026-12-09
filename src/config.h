@@ -11,6 +11,7 @@ enum class PanMode {
 struct AppConfig {
     bool enabled = true;
     bool swapLeftRight = false;     // Swap output L/R channels (for reversed speakers/headphones)
+    bool equalPower = true;         // Constant perceived loudness across Left / Center / Right
     PanMode panMode = PanMode::ByMonitor;
     float farChannelGain = 0.30f;   // Opposite channel gain when on Left/Right monitor (0.0 .. 0.95)
     int smoothMs = 160;             // Smooth transition duration in milliseconds (0 .. 1000)

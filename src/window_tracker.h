@@ -74,7 +74,7 @@ public:
         bool syncSmtc = false);
 
     float ComputePanForWindow(const BrowserWindowInfo& win, const AppConfig& cfg) const;
-    static void PanToGains(float pan, float farChannelGain, float& outLeft, float& outRight);
+    static void PanToGains(float pan, float farChannelGain, bool equalPower, float& outLeft, float& outRight);
     static const wchar_t* ZoneToChinese(ScreenZone z);
 
 private:

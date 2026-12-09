@@ -45,6 +45,7 @@ enum MenuCmd : UINT {
     ID_CMD_MODE_MONITOR = 1020,
     ID_CMD_MODE_CONTINUOUS = 1021,
     ID_CMD_TOGGLE_SWAP_LR = 1025,
+    ID_CMD_TOGGLE_EQUAL_POWER = 1026,
     ID_CMD_TOGGLE_AUTOSTART = 1030,
     ID_CMD_OPEN_CONFIG = 1031,
     ID_CMD_RELOAD_CONFIG = 1032,
@@ -431,6 +432,8 @@ void ShowContextMenu(AppState& app) {
     AppendMenuW(hMenu, MF_POPUP, (UINT_PTR)hModeMenu, L"跟踪模式");
     AppendMenuW(hMenu, MF_STRING | (app.cfg.swapLeftRight ? MF_CHECKED : 0),
                 ID_CMD_TOGGLE_SWAP_LR, L"左右声道反转（音箱/耳机反接时勾选）");
+    AppendMenuW(hMenu, MF_STRING | (app.cfg.equalPower ? MF_CHECKED : 0),
+                ID_CMD_TOGGLE_EQUAL_POWER, L"恒定响度补偿（切回主屏不突增音量）");
 
     AppendMenuW(hMenu, MF_SEPARATOR, 0, nullptr);
 
@@ -504,6 +507,12 @@ void HandleMenuCommand(AppState& app, UINT cmd) {
 
         case ID_CMD_TOGGLE_SWAP_LR:
             app.cfg.swapLeftRight = !app.cfg.swapLeftRight;
+            SaveConfig(app.cfg);
+            RunUpdateTick(app);
+            break;
+
+        case ID_CMD_TOGGLE_EQUAL_POWER:
+            app.cfg.equalPower = !app.cfg.equalPower;
             SaveConfig(app.cfg);
             RunUpdateTick(app);
             break;
@@ -655,8 +664,8 @@ int RunDiagnosticsCli() {
     wchar_t line[512];
 
     out += L"=== BrowserSpatialAudio Diagnostics ===\n";
-    swprintf(line, 512, L"Config: enabled=%d, swapLR=%d, panMode=%ls, farChannelGain=%.2f, smoothMs=%d, autoStart=%d\n",
-             cfg.enabled ? 1 : 0, cfg.swapLeftRight ? 1 : 0,
+    swprintf(line, 512, L"Config: enabled=%d, swapLR=%d, equalPower=%d, panMode=%ls, farChannelGain=%.2f, smoothMs=%d, autoStart=%d\n",
+             cfg.enabled ? 1 : 0, cfg.swapLeftRight ? 1 : 0, cfg.equalPower ? 1 : 0,
              cfg.panMode == PanMode::ByMonitor ? L"ByMonitor" : L"Continuous",
              cfg.farChannelGain, cfg.smoothMs, IsAutoStartEnabled() ? 1 : 0);
     out += line;

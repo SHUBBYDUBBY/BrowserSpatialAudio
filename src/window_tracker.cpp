@@ -94,19 +94,12 @@ bool TitleMatchesSmtc(const std::wstring& winTitle, const std::wstring& smtcTitl
     return false;
 }
 
-bool CheckIsPipWindow(const std::wstring& titleLower, const RECT& rc, LONG_PTR exStyle) {
-    if (titleLower.find(L"画中画") != std::wstring::npos ||
-        titleLower.find(L"picture in picture") != std::wstring::npos ||
-        titleLower.find(L"picture-in-picture") != std::wstring::npos) {
-        return true;
-    }
-    // Small topmost browser overlay window is almost always PiP
-    int w = rc.right - rc.left;
-    int h = rc.bottom - rc.top;
-    if ((exStyle & WS_EX_TOPMOST) && w >= 200 && w <= 900 && h >= 110 && h <= 560) {
-        return true;
-    }
-    return false;
+bool CheckIsPipWindow(const std::wstring& titleLower) {
+    // Only match explicit Picture-in-Picture titles; do NOT guess from WS_EX_TOPMOST
+    // because Chrome temporarily marks dragged tab windows as topmost mid-drag!
+    return titleLower.find(L"画中画") != std::wstring::npos ||
+           titleLower.find(L"picture in picture") != std::wstring::npos ||
+           titleLower.find(L"picture-in-picture") != std::wstring::npos;
 }
 
 bool CheckIsMediaSite(const std::wstring& titleLower, const AppConfig& cfg) {
@@ -333,7 +326,7 @@ std::vector<BrowserWindowInfo> WindowTracker::EnumerateBrowserWindows(const AppC
         info.zone = c->self->ClassifyMonitor(hMon, rc);
         info.isMinimized = iconic;
         info.isCloakedShell = (cloaked & DWM_CLOAKED_SHELL) != 0;
-        info.isPip = CheckIsPipWindow(titleLower, rc, exStyle);
+        info.isPip = CheckIsPipWindow(titleLower);
         info.isMediaSite = CheckIsMediaSite(titleLower, *c->cfg);
 
         c->out.push_back(std::move(info));
@@ -379,19 +372,39 @@ float WindowTracker::ComputePanForWindow(const BrowserWindowInfo& win, const App
     }
 }
 
-void WindowTracker::PanToGains(float pan, float farChannelGain, float& outLeft, float& outRight) {
+void WindowTracker::PanToGains(float pan, float farChannelGain, bool equalPower, float& outLeft, float& outRight) {
     if (pan < -1.0f) pan = -1.0f;
     if (pan > 1.0f) pan = 1.0f;
     if (farChannelGain < 0.0f) farChannelGain = 0.0f;
     if (farChannelGain > 0.95f) farChannelGain = 0.95f;
 
+    float l0 = 1.0f;
+    float r0 = 1.0f;
     if (pan <= 0.0f) {
-        outLeft = 1.0f;
-        outRight = 1.0f - (-pan) * (1.0f - farChannelGain);
+        l0 = 1.0f;
+        r0 = 1.0f - (-pan) * (1.0f - farChannelGain);
     } else {
-        outLeft = 1.0f - pan * (1.0f - farChannelGain);
-        outRight = 1.0f;
+        l0 = 1.0f - pan * (1.0f - farChannelGain);
+        r0 = 1.0f;
     }
+
+    if (equalPower) {
+        // Perceptual equal-loudness pan law (L_1.6 norm, ~-3.8 dB center law):
+        // Keeps perceived loudness constant between side monitors and center monitor
+        // for both stereo music and centered voice/commentary, so gliding back to center
+        // feels like the sound moves to the middle instead of suddenly getting louder.
+        constexpr float kNorm = 1.6f;
+        float edgeEnergy = std::pow(1.0f + std::pow(farChannelGain, kNorm), 1.0f / kNorm);
+        float curEnergy = std::pow(std::pow(l0, kNorm) + std::pow(r0, kNorm), 1.0f / kNorm);
+        if (curEnergy > 1e-5f && edgeEnergy < curEnergy) {
+            float scale = edgeEnergy / curEnergy;
+            l0 *= scale;
+            r0 *= scale;
+        }
+    }
+
+    outLeft = l0;
+    outRight = r0;
 }
 
 const wchar_t* WindowTracker::ZoneToChinese(ScreenZone z) {
@@ -479,7 +492,11 @@ ResolvedAudioTarget WindowTracker::ResolveTargetForBrowser(
     if (candidates.size() == 1) {
         chosen = candidates[0];
         reason = L"single-window";
-        if (isPlayingNow) pin.pinnedHwnd = chosen->hwnd;
+        if (isPlayingNow) {
+            pin.pinnedHwnd = chosen->hwnd;
+            // Pre-warm SMTC cache while playing so dragging out a 2nd silent window never sees an empty cache
+            if (!syncSmtc) smtc.GetSessionsNonBlocking(1200);
+        }
     } else {
         // Check if all candidates are on the same monitor (skip SMTC in ByMonitor mode)
         bool allSameZone = true;
@@ -492,11 +509,22 @@ ResolvedAudioTarget WindowTracker::ResolveTargetForBrowser(
         }
 
         if (cfg.panMode == PanMode::ByMonitor && allSameZone) {
-            chosen = pickMostRecentlyFocused();
-            reason = L"same-monitor";
-            if (isPlayingNow && chosen) pin.pinnedHwnd = chosen->hwnd;
+            // Preserve existing pinned playing window so opening a new silent window on the same screen
+            // does NOT hijack the pin before the user drags that new window to another monitor!
+            const BrowserWindowInfo* pinned = recentlyPlaying ? findCandidateByHwnd(pin.pinnedHwnd) : nullptr;
+            if (pinned) {
+                chosen = pinned;
+                reason = L"same-monitor-pinned";
+            } else {
+                chosen = pickMostRecentlyFocused();
+                reason = L"same-monitor";
+                if (isPlayingNow && chosen) pin.pinnedHwnd = chosen->hwnd;
+            }
+            if (isPlayingNow && !syncSmtc) smtc.GetSessionsNonBlocking(1200);
         } else {
             // Multi-window across different monitors!
+            const BrowserWindowInfo* existingPinned = recentlyPlaying ? findCandidateByHwnd(pin.pinnedHwnd) : nullptr;
+
             // Layer 2: Active Picture-in-Picture window
             if (recentlyPlaying) {
                 for (const auto* c : candidates) {
@@ -515,8 +543,10 @@ ResolvedAudioTarget WindowTracker::ResolveTargetForBrowser(
                     ? smtc.QuerySessionsSync(1200)
                     : smtc.GetSessionsNonBlocking(700);
 
-                // First try sessions explicitly Playing, then fall back to Current session
-                for (int pass = 0; pass < 2 && !chosen; ++pass) {
+                // If we already have a valid pinned window, only allow actively Playing sessions (pass 0)
+                // to re-pin, so a newly opened paused tab cannot hijack the playing window.
+                int maxPass = existingPinned ? 1 : 2;
+                for (int pass = 0; pass < maxPass && !chosen; ++pass) {
                     for (const auto& s : smtcSessions) {
                         if (pass == 0 && !s.isPlaying) continue;
                         if (pass == 1 && !s.isCurrent) continue;
@@ -537,7 +567,7 @@ ResolvedAudioTarget WindowTracker::ResolveTargetForBrowser(
                 }
             }
 
-            // Layer 4: On playback start, capture the focused browser window
+            // Layer 4: On fresh playback start, capture the focused browser window
             if (!chosen && playbackJustStarted) {
                 const BrowserWindowInfo* focused = findCandidateByHwnd(currentForegroundHwnd_);
                 if (focused) {
@@ -547,13 +577,10 @@ ResolvedAudioTarget WindowTracker::ResolveTargetForBrowser(
                 }
             }
 
-            // Layer 5: Sticky pinned window while audio keeps playing (covers background tabs!)
-            if (!chosen && recentlyPlaying && pin.pinnedHwnd) {
-                const BrowserWindowInfo* pinned = findCandidateByHwnd(pin.pinnedHwnd);
-                if (pinned) {
-                    chosen = pinned;
-                    reason = L"sticky-playing-window";
-                }
+            // Layer 5: Sticky pinned window while audio keeps playing (covers silent new windows & background tabs!)
+            if (!chosen && existingPinned) {
+                chosen = existingPinned;
+                reason = L"sticky-playing-window";
             }
 
             // Layer 6: Media-site title heuristic (e.g. Bilibili / YouTube / Twitch)
@@ -595,7 +622,7 @@ ResolvedAudioTarget WindowTracker::ResolveTargetForBrowser(
         res.title = chosen->title;
         res.zone = chosen->zone;
         res.targetPan = ComputePanForWindow(*chosen, cfg);
-        PanToGains(res.targetPan, cfg.farChannelGain, res.leftGain, res.rightGain);
+        PanToGains(res.targetPan, cfg.farChannelGain, cfg.equalPower, res.leftGain, res.rightGain);
         res.matchReason = reason;
     }
     return res;

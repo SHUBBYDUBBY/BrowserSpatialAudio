@@ -128,6 +128,7 @@ AppConfig LoadConfig() {
 
     cfg.enabled = GetPrivateProfileIntW(L"General", L"Enabled", 1, path.c_str()) != 0;
     cfg.swapLeftRight = GetPrivateProfileIntW(L"General", L"SwapLeftRight", 0, path.c_str()) != 0;
+    cfg.equalPower = GetPrivateProfileIntW(L"General", L"EqualPower", 1, path.c_str()) != 0;
     int mode = (int)GetPrivateProfileIntW(L"General", L"PanMode", 0, path.c_str());
     cfg.panMode = (mode == 1) ? PanMode::Continuous : PanMode::ByMonitor;
 
@@ -179,11 +180,13 @@ bool SaveConfig(const AppConfig& cfg) {
     content += L"; BrowserSpatialAudio 配置文件 (修改后可在托盘菜单点击“重载配置”立即生效)\r\n";
     content += L"; FarChannelGain: 浏览器位于左屏或右屏时，对侧声道的音量比例 (0.00~0.95，默认 0.30 即 100%/30%)\r\n";
     content += L"; SwapLeftRight: 1 = 反转左右声道输出（音箱/耳机左右反接时使用），0 = 标准左右声道\r\n";
+    content += L"; EqualPower: 1 = 恒定响度补偿（切回主屏居中时自动平衡总响度，避免音量突然变大，推荐），0 = 主屏 100%/100%\r\n";
     content += L"; PanMode: 0 = 按屏幕分档(左/中/右屏，推荐)，1 = 随窗口水平位置平滑渐变\r\n";
     content += L"; SmoothMs: 切屏时声道平滑过渡时长(毫秒，默认 160)\r\n\r\n";
     content += L"[General]\r\n";
     content += L"Enabled=" + std::wstring(cfg.enabled ? L"1" : L"0") + L"\r\n";
     content += L"SwapLeftRight=" + std::wstring(cfg.swapLeftRight ? L"1" : L"0") + L"\r\n";
+    content += L"EqualPower=" + std::wstring(cfg.equalPower ? L"1" : L"0") + L"\r\n";
     content += L"PanMode=" + std::wstring(cfg.panMode == PanMode::Continuous ? L"1" : L"0") + L"\r\n";
     content += L"FarChannelGain=" + std::wstring(gainStr) + L"\r\n";
     content += L"SmoothMs=" + std::to_wstring(cfg.smoothMs) + L"\r\n";
